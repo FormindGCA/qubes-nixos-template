@@ -15,12 +15,12 @@ let
 in
 resholve.mkDerivation rec {
   pname = "qubes-gpg-split";
-  version = "2.0.86";
+  version = "2.0.89";
 
   src = qubesLib.fetchFromQubes {
     repo = "qubes-app-linux-split-gpg";
     inherit version;
-    hash = "sha256-ho5xEiNBbjMmSd1x7VHO/KXadhJmn0U6sMEUUw0WQUo=";
+  hash = "sha256-h5PIb8DjC6rv/lS4WHqVYHtamuzQuTpcKoiQJWirCWw=";
   };
 
   postPatch = ''
