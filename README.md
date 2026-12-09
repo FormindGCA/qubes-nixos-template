@@ -162,6 +162,12 @@ Generic services such as `qubes.StartApp` come from `services.qubes.core.basePac
 
 Python RPC entry points use explicit Python and library paths so `qubes.StartApp` and `qubes.VMExec` can import `qubesagent` and `qubesdb`. A compatibility link from `/usr/share` to `/run/current-system/sw/share` supports upstream tools with hard-coded paths.
 
+### Application Menus
+
+`qubes.StartApp` and icon lookup search the Nix profiles of the user running them (`~/.nix-profile`, `$XDG_STATE_HOME/nix/profile`, `/etc/profiles/per-user/<user>`, the default profile and the system profile), so applications installed through `environment.systemPackages`, `users.users.<name>.packages`, Home Manager or `nix profile install` can be listed and launched with any configured user name. Template updates sync the menus through `qubes.PostInstall`, which runs as root; the menu scan then also includes the default user's profiles. Test this with `nix build .#checks.x86_64-linux.application-menus`.
+
+New template RPMs show `Qubes Run Terminal` and `XTerm` in the menu by default. Refresh the menu with `qvm-sync-appmenus <qube>` in dom0, or **Settings > Applications > Refresh Applications**, after installing applications. Qubes stores the selection in dom0, so an already installed template keeps its old selection until it is changed there.
+
 ### Updates Proxy
 
 Qubes' `update-proxy-configs` sets the proxy dynamically for `nix-daemon` and `qubes-update-check` only when the qube has the updates-proxy service enabled. Interactive `nix`, `nix-shell`, and `nixos-rebuild` aliases read that runtime value from `nix-daemon`; derived AppVMs do not receive a fixed proxy from the NixOS configuration.
