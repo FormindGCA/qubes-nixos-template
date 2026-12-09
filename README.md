@@ -172,7 +172,7 @@ Qubes' `update-proxy-configs` sets the proxy dynamically for `nix-daemon` and `q
 
 The profile disables the NixOS initrd because Qubes supplies the guest kernel and the systemd initrd currently prevents a TemplateVM from booting.
 
-Automatic root filesystem growth runs from `qubes-rootfs-resize.timer`, 30 seconds after boot and after `multi-user.target`. Its service has a 10-second timeout so resize failures cannot delay normal boot.
+Automatic root filesystem growth runs from `qubes-rootfs-resize.timer`, 30 seconds after boot and after `multi-user.target`. Its service has a 10-second timeout so resize failures cannot delay normal boot. The resize check reads the root partition offset from sysfs, so it works with both the standard Qubes layout and NixOS hybrid images. Test it with `nix build .#checks.x86_64-linux.rootfs-resize`.
 
 ## Development
 

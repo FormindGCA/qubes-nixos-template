@@ -295,7 +295,32 @@ fi
 
 sysfs_xvda="/sys/class/block/xvda"
 
-boot_data_size=$((203 * 2 * 1024))
+# Upstream assumes the standard Qubes layout with 203M before the root
+# partition. NixOS hybrid images place it elsewhere, so read the start of the
+# device backing dmroot. Templates link dmroot to xvda or an xvda partition;
+# a device-mapper dmroot is only resized by resize-rootfs when it maps xvda.
+root_dev=$(readlink -f /dev/mapper/dmroot)
+root_dev=''${root_dev##*/}
+if [ -d "/sys/class/block/$root_dev/dm" ]; then
+    set -- "/sys/class/block/$root_dev/slaves/"*
+    if [ "$#" -ne 1 ] || [ "''${1##*/}" != "xvda" ]; then
+        echo "dmroot ($root_dev) is not a mapping of xvda, skipping resize" >&2
+        exit 0
+    fi
+    root_dev=xvda
+fi
+case "$root_dev" in
+    xvda)
+        boot_data_size=0
+        ;;
+    xvda[0-9]*)
+        boot_data_size=$(cat "/sys/class/block/$root_dev/start") || { echo "cannot read start of $root_dev, skipping resize" >&2; exit 0; }
+        ;;
+    *)
+        echo "dmroot ($root_dev) is not on xvda, skipping resize" >&2
+        exit 0
+        ;;
+esac
 
 dumpe2fs_output=$(timeout 10 dumpe2fs /dev/mapper/dmroot) || { echo "dumpe2fs failed, skipping resize" >&2; exit 0; }
 ext4_block_count=$(echo "$dumpe2fs_output" | grep '^Block count:' | sed -E 's/Block count:[[:space:]]+//')
