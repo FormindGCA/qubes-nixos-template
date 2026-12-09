@@ -103,6 +103,20 @@
 
     programPythonPath = python3Packages.makePythonPath pythonRuntimeDeps;
 
+    # qrexec services do not get the profile environment of a NixOS login.
+    # Add the profiles of the user running the service in NixOS order
+    # (legacy ~/.nix-profile, XDG state profile, per-user, default, system),
+    # resolved at runtime since the user name is configurable.
+    userProfiles = subdir: lib.concatMapStringsSep ":" (profile: "${profile}/${subdir}") [
+      "$HOME/.nix-profile"
+      "\${XDG_STATE_HOME:-$HOME/.local/state}/nix/profile"
+      "/etc/profiles/per-user/$(${coreutils}/bin/id -un)"
+      "/nix/var/nix/profiles/default"
+      "/run/current-system/sw"
+    ];
+    exportUserProfiles = var: subdir: prefix:
+      lib.escapeShellArg "export ${var}=\"${prefix}${userProfiles subdir}\${${var}:+:\$${var}}\"";
+
 in
   resholve.mkDerivation rec {
     inherit version src;
@@ -195,7 +209,7 @@ in
             DIST=nixos \
             PYTHON=${python3}/bin/python3
         make -C app-menu install DESTDIR="$out" install BINDIR=/bin LIBDIR=/lib
-        make -C misc install DESTDIR="$out" LIBDIR=/lib SYSLIBDIR=/lib
+        make -C misc install DESTDIR="$out" BINDIR=/bin LIBDIR=/lib SYSLIBDIR=/lib
         make -C qubes-rpc DESTDIR="$out" BINDIR=/bin LIBDIR=/lib install
         make -C qubes-rpc/caja DESTDIR="$out" BINDIR=/bin LIBDIR=/lib install
         make -C qubes-rpc/kde DESTDIR="$out" BINDIR=/bin LIBDIR=/lib install
@@ -233,6 +247,21 @@ in
           --replace-fail '/usr/lib/qubes/qrexec-client-vm' "${qubes-core-qrexec}/lib/qubes/qrexec-client-vm"
         substituteInPlace "$out/etc/qubes/post-install.d/10-qubes-core-agent-appmenus.sh" \
           --replace-fail '/usr/lib/qubes/qubes-trigger-sync-appmenus.sh' "$out/lib/qubes/qubes-trigger-sync-appmenus.sh"
+        substituteInPlace "$out/etc/qubes/post-install.d/10-qubes-core-agent-features.sh" \
+          --replace-fail '/usr/share/qubes/marker-vm' "$out/share/qubes/marker-vm" \
+          --replace-fail '/usr/bin/qubes-gui' '/run/current-system/sw/bin/qubes-gui'
+
+        # Template updates sync the menus from qubes.PostInstall as root, for
+        # which /etc/profile only adds the Nix profiles of root: also list the
+        # default user's. Nix profiles may lack XDG directories, skip those.
+        substituteInPlace "$out/etc/qubes-rpc/qubes.GetAppmenus" \
+          --replace-fail '    XDG_DATA_HOME="$home/.local/share"' \
+            '    XDG_DATA_HOME="$home/.local/share"
+    if [ "$user" != "$(whoami)" ]; then
+        XDG_DATA_DIRS="$home/.nix-profile/share:$home/.local/state/nix/profile/share:/etc/profiles/per-user/$user/share''${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+    fi' \
+          --replace-fail '[ "$(stat -c %D "$dir")" = "$rw_devno" ]' \
+            '[ -e "$dir" ] && [ "$(stat -c %D "$dir")" = "$rw_devno" ]'
 
         # qvm-copy now uses $scriptdir relative paths; only qrexec-client-vm needs
         # explicit store path since it lives in qubes-core-qrexec, not here
@@ -507,18 +536,24 @@ RESIZE_SCRIPT
 
       # These are not normal Python entry points, so wrapPythonPrograms does not
       # reliably discover every import path they need.
-      wrapProgram "$out/etc/qubes-rpc/qubes.StartApp" \
+      # StartApp and xdg-icon use shell wrappers (binary wrappers have no
+      # --run) to add the user's profiles at runtime.
+      wrapProgramShell "$out/etc/qubes-rpc/qubes.StartApp" \
         --set PYTHONPATH "$program_PYTHONPATH" \
         --prefix LD_LIBRARY_PATH : "$program_LIBRARY_PATH" \
-        --prefix PATH : "/run/wrappers/bin:/home/user/.nix-profile/bin:/nix/profile/bin:/home/user/.local/state/nix/profile/bin:/etc/profiles/per-user/user/bin:/nix/var/nix/profiles/default/bin:/run/current-system/sw/bin" \
-        --prefix XDG_DATA_DIRS : "/run/current-system/sw/share:/etc/profiles/per-user/user/share:/home/user/.nix-profile/share"
+        --run ${exportUserProfiles "PATH" "bin" "/run/wrappers/bin:"} \
+        --run ${exportUserProfiles "XDG_DATA_DIRS" "share" ""}
       wrapProgram "$out/etc/qubes-rpc/qubes.GetAppmenus" \
         --prefix PATH : "$out/bin:${coreutils}/bin:${findutils}/bin:${gawk}/bin:${qubes-core-qubesdb}/bin:/run/current-system/sw/bin"
       wrapProgram "$out/etc/qubes-rpc/qubes.GetImageRGBA" \
         --prefix PATH : "${coreutils}/bin:${graphicsmagick}/bin:${librsvg}/bin"
-      wrapProgram "$out/lib/qubes/xdg-icon" \
+      wrapProgramShell "$out/lib/qubes/xdg-icon" \
         --set PYTHONPATH "$program_PYTHONPATH" \
-        --prefix XDG_DATA_DIRS : "/run/current-system/sw/share:/etc/profiles/per-user/user/share:/home/user/.nix-profile/share"
+        --run ${exportUserProfiles "XDG_DATA_DIRS" "share" ""}
+      # Template updates run the post-install hooks, which call
+      # qvm-features-request and qubesdb-read.
+      wrapProgram "$out/etc/qubes-rpc/qubes.PostInstall" \
+        --prefix PATH : "$out/bin:${qubes-core-qubesdb}/bin:/run/current-system/sw/bin"
       wrapProgram "$out/bin/qubes-vmexec" \
         --set PYTHONPATH "$program_PYTHONPATH" \
         --prefix LD_LIBRARY_PATH : "$program_LIBRARY_PATH"

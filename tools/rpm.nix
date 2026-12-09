@@ -50,7 +50,10 @@ in
       mkdir -p qubeized_images/nixos
       ln -s ${rootImg}/nixos.img qubeized_images/nixos/root.img
 
-      ln -s "appmenus_generic" appmenus
+      # The generic whitelists name Fedora applications; select the terminals
+      # a NixOS template provides by default.
+      cp -r ${../appmenus} appmenus
+      chmod -R u+w appmenus
       cp template_generic.conf template.conf
 
       date +"%Y%m%d%H%M" > build_timestamp_nixos
