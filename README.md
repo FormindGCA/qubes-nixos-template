@@ -164,9 +164,9 @@ Python RPC entry points use explicit Python and library paths so `qubes.StartApp
 
 ### Updates Proxy
 
-Qubes' `update-proxy-configs` sets the proxy dynamically for `nix-daemon` and `qubes-update-check` only when the qube has the updates-proxy service enabled. Interactive `nix`, `nix-shell`, and `nixos-rebuild` aliases read that runtime value from `nix-daemon`; derived AppVMs do not receive a fixed proxy from the NixOS configuration.
+Qubes' `update-proxy-configs` sets the proxy dynamically for `nix-daemon` and `qubes-update-check` only when the qube has the updates-proxy service enabled. It also writes the proxy address to `/run/qubes/nix-proxy`, and removes it when the service is disabled; derived AppVMs do not receive a fixed proxy from the NixOS configuration.
 
-`sudo` may discard the proxy used by an interactive Nix alias. Enter an interactive root shell with `sudo su` when a client-side Nix fetch needs the updates proxy.
+The Nix commands in the system path (`nix`, `nix-build`, `nix-shell`, `nixos-rebuild` and the other legacy commands) are wrappers that export that address as `http_proxy`, `https_proxy`, `all_proxy` and their uppercase variants, with `no_proxy=127.0.0.1,localhost`. They work in scripts, non-interactive shells and under `sudo`, because they do not depend on shell aliases. A proxy already set by the caller takes precedence, and without `/run/qubes/nix-proxy` the environment is left unchanged. Test the wrappers with `nix build .#checks.x86_64-linux.nix-proxy`.
 
 ### Boot and Storage
 

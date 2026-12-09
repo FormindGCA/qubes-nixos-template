@@ -56,10 +56,31 @@ with lib; {
   };
   config =
     let
+        # Exports the Qubes updates proxy written by update-proxy-configs,
+        # unless the caller already set a proxy.
+        proxyEnvironment = ./nix-proxy-env.sh;
+
+        # Wrap the Nix commands instead of relying on interactive aliases, so
+        # scripts, sudo and other programs calling Nix also use the proxy.
+        # Each wrapper execs the real binary by its store path.
+        nixProxyWrappers = pkgs.runCommand "qubes-nix-proxy-wrappers" {
+          nativeBuildInputs = [pkgs.makeWrapper];
+          # take precedence over the unwrapped commands in the system path
+          meta.priority = 1;
+        } ''
+          mkdir -p "$out/bin"
+          for program in ${config.nix.package.out}/bin/* ${config.system.build.nixos-rebuild}/bin/nixos-rebuild; do
+            name=''${program##*/}
+            [ "$name" != nix-daemon ] || continue
+            makeWrapper "$program" "$out/bin/$name" --run ". ${proxyEnvironment}"
+          done
+        '';
+
         upgradesStatusNotify = pkgs.writeShellScriptBin "upgrades-status-notify" ''
           set -e
 
           export PATH=${lib.makeBinPath cfg.extraPackages}:$PATH
+          . ${proxyEnvironment}
 
           if [ "$1" != "started-by-init" ] && ! test -e /run/qubes/persistent-full; then
               exit 0
@@ -99,9 +120,7 @@ with lib; {
 
         nixosRebuildWrapper = pkgs.writeShellScriptBin "qubes-nixos-rebuild" ''
           export PATH=${lib.makeBinPath cfg.extraPackages}:$PATH
-
-          # in update-proxy-configs we might set proxy via an override
-          export all_proxy=$(systemctl show nix-daemon -p Environment | grep -oP '(?<=all_proxy=)[^ ]*')
+          . ${proxyEnvironment}
 
           ${
             if cfg.flakeConfiguration == null
@@ -157,8 +176,10 @@ with lib; {
           "L+ /usr/lib/qubes/upgrades-status-notify - - - - ${upgradesStatusNotify}/bin/upgrades-status-notify"
         ];
         environment.systemPackages = [
+          nixProxyWrappers
           nixosRebuildWrapper
         ];
+        system.build.qubesNixProxyWrappers = nixProxyWrappers;
         services.qubes.qrexec.packages = [vmexec];
         systemd.services.qubes-update-check = {
           serviceConfig = {

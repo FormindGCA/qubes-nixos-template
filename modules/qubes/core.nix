@@ -273,14 +273,8 @@ in
             ExecStart = ["" "${pkgs.xen}/bin/xl devd"];
           };
         };
-
-        # since there is no global nix proxy setting, add aliases which will
-        # inherit the proxy settings from nix-daemon set by update-proxy-configs
-        environment.interactiveShellInit = ''
-          alias nix="all_proxy=\$(systemctl show nix-daemon -p Environment | grep -oP '(?<=all_proxy=)[^ ]*') nix"
-          alias nix-shell="all_proxy=\$(systemctl show nix-daemon -p Environment | grep -oP '(?<=all_proxy=)[^ ]*') nix-shell"
-          alias nixos-rebuild="all_proxy=\$(systemctl show nix-daemon -p Environment | grep -oP '(?<=all_proxy=)[^ ]*') nixos-rebuild"
-        '';
+        # Nix commands pick up the updates proxy through the wrappers in the
+        # updates module.
       }
       (mkIf cfg.user.autologin {
         # ensure qvm-console-dispvm is logged in
