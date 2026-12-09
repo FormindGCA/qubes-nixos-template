@@ -39,7 +39,7 @@ The ISO installs into a fresh HVM TemplateVM without first installing an RPM in 
 1. Download the installer ISO from GitHub Releases.
 2. Create a TemplateVM with no template or networking and open its settings.
 3. Set its kernel to `provided by qube` and virtualization mode to `HVM`.
-4. Boot the qube from the ISO; installation starts automatically after root autologin.
+4. Boot the qube from the ISO; the installer starts automatically after root autologin and shows the disk it selected. Type the full device path it shows (for example `/dev/xvda`) to confirm that the disk may be erased; any other input cancels the installation.
 5. Wait for the successful installation to reboot the qube, then shut it down.
 6. Restore the default kernel and `PVH` virtualization mode.
 7. Start the template and open a terminal as shown above.

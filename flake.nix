@@ -32,7 +32,13 @@
       overlays = [qubesPackages];
     };
   in rec {
-    checks.${system}.home-skeleton = import ./tests/home-skeleton.nix { inherit pkgs; };
+    checks.${system} = {
+      home-skeleton = import ./tests/home-skeleton.nix { inherit pkgs; };
+      iso-installer = import ./tests/iso-installer.nix {
+        inherit pkgs;
+        installer = nixosConfigurations.iso.config.system.build.qubesInstaller;
+      };
+    };
     overlays.default = qubesPackages;
     nixosModules.default = {
       imports = [
