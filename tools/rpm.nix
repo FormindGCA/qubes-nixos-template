@@ -5,9 +5,18 @@
   pkgs,
   nixosConfig,
   qubesVersion,
+  # The image is built in a QEMU VM that requires the kvm system feature, so
+  # Nix only builds it where KVM is available. Set this to false to build on
+  # hosts without KVM, e.g. Qubes VMs: QEMU then falls back to (much slower)
+  # software emulation. Hosts with KVM still use it either way.
+  requireKvm ? true,
 }: let
   version = "4.0.6";
-  rootImg = import "${nixpkgs}/nixos/lib/make-disk-image.nix" {
+  rootImg =
+    if requireKvm
+    then diskImage
+    else lib.overrideDerivation diskImage (_: {requiredSystemFeatures = [];});
+  diskImage = import "${nixpkgs}/nixos/lib/make-disk-image.nix" {
     inherit lib pkgs;
     config = nixosConfig.config;
     contents = [
@@ -43,6 +52,8 @@ in
 
     dontConfigure = true;
     dontFixup = true;
+
+    passthru.rootImage = rootImg;
 
     buildPhase = ''
       set -x
