@@ -32,7 +32,14 @@
       overlays = [qubesPackages];
     };
   in rec {
-    checks.${system}.home-skeleton = import ./tests/home-skeleton.nix { inherit pkgs; };
+    checks.${system} = {
+      home-skeleton = import ./tests/home-skeleton.nix { inherit pkgs; };
+      # The default RPM keeps KVM acceleration; only rpmWithoutKvm drops it.
+      rpm-kvm-feature =
+        assert rpm.rootImage.requiredSystemFeatures == ["kvm"];
+        assert rpmWithoutKvm.rootImage.requiredSystemFeatures == [];
+          pkgs.runCommand "rpm-kvm-feature-check" {} "touch $out";
+    };
     overlays.default = qubesPackages;
     nixosModules.default = {
       imports = [
@@ -80,6 +87,8 @@
       qubesVersion = "4.3.0";
       nixosConfig = nixosConfigurations.nixos;
     };
+    # For builders without KVM; see tools/rpm.nix.
+    rpmWithoutKvm = rpm.override {requireKvm = false;};
     iso = nixosConfigurations.iso.config.system.build.isoImage;
     packages.x86_64-linux = pkgs;
   };
