@@ -33,6 +33,7 @@
       set -euo pipefail
 
       echo "Setting up disks..."
+      DEVICE_MAIN=""
       for i in $(lsblk -pln -o NAME,TYPE | grep disk | awk '{ print $1 }'); do
         if [[ "$i" == "/dev/fd0" ]]; then
           echo "$i is a floppy, skipping..."
@@ -48,9 +49,35 @@
       if [[ -z "$DEVICE_MAIN" ]]; then
         echo "ERROR: No usable disk found on this machine!"
         exit 1
-      else
-        echo "Found $DEVICE_MAIN, erasing..."
       fi
+
+      # Nothing has been written yet. Show the target and require its exact
+      # path before erasing it; a mismatch, empty input or EOF aborts.
+      echo "Found installation target $DEVICE_MAIN:"
+      lsblk -o NAME,SIZE,TYPE,FSTYPE,LABEL,MODEL "$DEVICE_MAIN" || true
+      echo "WARNING: All data on $DEVICE_MAIN will be erased."
+      if ! read -r -p "Type $DEVICE_MAIN to erase it and install NixOS: " confirmed_device; then
+        echo
+        echo "ERROR: Installation cancelled; no confirmation received."
+        exit 1
+      fi
+      if [[ "$confirmed_device" != "$DEVICE_MAIN" ]]; then
+        echo "ERROR: Installation cancelled; confirmation did not match $DEVICE_MAIN."
+        exit 1
+      fi
+      echo "Erasing $DEVICE_MAIN..."
+
+      # Partition names of disks ending in a digit (nvme0n1, loop0) use a
+      # "p" separator.
+      partition_path() {
+        if [[ "$1" =~ [0-9]$ ]]; then
+          printf '%sp%s\n' "$1" "$2"
+        else
+          printf '%s%s\n' "$1" "$2"
+        fi
+      }
+      DEVICE_BOOT=$(partition_path "$DEVICE_MAIN" 1)
+      DEVICE_ROOT=$(partition_path "$DEVICE_MAIN" 3)
 
       mebibyte=$(( 1024 * 1024 ))
       bootSize=$(( ( $(numfmt --from=iec '${bootSize}') / mebibyte + 1) * mebibyte ))
@@ -67,14 +94,14 @@
           align-check optimal 3 \
           print
 
-      mkfs.ext4 -b ${blockSize} -L ${label} "$DEVICE_MAIN"3
+      mkfs.ext4 -b ${blockSize} -L ${label} "$DEVICE_ROOT"
 
       mkdir /mnt
-      mount "$DEVICE_MAIN"3 /mnt
+      mount "$DEVICE_ROOT" /mnt
 
       mkdir -p /mnt/boot
-      mkfs.vfat -n ESP "$DEVICE_MAIN"1
-      mount "$DEVICE_MAIN"1 /mnt/boot
+      mkfs.vfat -n ESP "$DEVICE_BOOT"
+      mount "$DEVICE_BOOT" /mnt/boot
 
       echo "Installing the system..."
       nixos-install --no-channel-copy --no-root-password --option substituters "" --system ${targetSystem.config.system.build.toplevel}
@@ -119,4 +146,7 @@ in {
   isoImage.makeEfiBootable = true;
   isoImage.makeUsbBootable = true;
   isoImage.squashfsCompression = "zstd -Xcompression-level 15"; # xz takes forever
+
+  # exposed for the installer check
+  system.build.qubesInstaller = installer;
 }
