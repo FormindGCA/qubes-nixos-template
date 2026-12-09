@@ -32,7 +32,10 @@
       overlays = [qubesPackages];
     };
   in rec {
-    checks.${system}.home-skeleton = import ./tests/home-skeleton.nix { inherit pkgs; };
+    checks.${system} = {
+      home-skeleton = import ./tests/home-skeleton.nix { inherit pkgs; };
+      rootfs-resize = import ./tests/rootfs-resize.nix { inherit pkgs; };
+    };
     overlays.default = qubesPackages;
     nixosModules.default = {
       imports = [
