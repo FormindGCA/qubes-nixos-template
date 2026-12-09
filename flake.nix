@@ -34,7 +34,7 @@
   in rec {
     checks.${system} = {
       home-skeleton = import ./tests/home-skeleton.nix { inherit pkgs; };
-      # The default RPM keeps KVM acceleration; only rpmWithoutKvm drops it.
+      # The default RPM keeps the kvm requirement; only rpmWithoutKvm drops it.
       rpm-kvm-feature =
         assert rpm.rootImage.requiredSystemFeatures == ["kvm"];
         assert rpmWithoutKvm.rootImage.requiredSystemFeatures == [];

@@ -5,10 +5,10 @@
   pkgs,
   nixosConfig,
   qubesVersion,
-  # The image is built in a QEMU VM that requires the kvm system feature.
-  # Nix only exposes /dev/kvm to builds requiring that feature, so keep it by
-  # default. Without it, QEMU falls back to (much slower) software emulation,
-  # which allows building on hosts without KVM, e.g. Qubes VMs.
+  # The image is built in a QEMU VM that requires the kvm system feature, so
+  # Nix only builds it where KVM is available. Set this to false to build on
+  # hosts without KVM, e.g. Qubes VMs: QEMU then falls back to (much slower)
+  # software emulation. Hosts with KVM still use it either way.
   requireKvm ? true,
 }: let
   version = "4.0.6";

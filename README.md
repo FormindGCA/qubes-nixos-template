@@ -203,13 +203,13 @@ Build the complete example system:
 docker compose run --rm nix nix --extra-experimental-features "nix-command flakes" build --no-link --impure .#nixosConfigurations.nixos.config.system.build.toplevel
 ```
 
-The template RPM builds its disk image in a QEMU VM, which requires KVM. On builders without KVM, such as a Qubes VM without nested virtualization or a container without `/dev/kvm`, build `rpmWithoutKvm` instead. QEMU then falls back to software emulation, which is considerably slower:
+The template RPM builds its disk image in a QEMU VM, so Nix only builds it on machines with `kvm` in their `system-features`. On builders without KVM, such as a Qubes VM without nested virtualization or a container without `/dev/kvm`, build `rpmWithoutKvm` instead. QEMU then falls back to software emulation, which is considerably slower:
 
 ```sh
 docker compose run --rm nix nix --extra-experimental-features "nix-command flakes" build --no-link --impure .#rpmWithoutKvm
 ```
 
-Keep using the default RPM output where KVM is available, because Nix only exposes `/dev/kvm` to builds that require it.
+On machines with KVM, both outputs use it. The default output keeps the requirement, so it is never built with software emulation by accident, for example on a remote builder without KVM.
 
 Transient network failures may require retrying after sources have entered the Docker-backed Nix store.
 
