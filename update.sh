@@ -3,9 +3,9 @@
 set -euo pipefail
 
 qubesVersion="${1:-${QUBES_VERSION:-4.3}}"
-qubesVersionRegex="${qubesVersion//./\.}"
+qubesVersionRegex="${qubesVersion//./[.]}"
 qubesOldVersion="${1:-${QUBES_OLD_VERSION:-4.2}}"
-qubesOldVersionRegex="${qubesOldVersion//./\.}"
+qubesOldVersionRegex="${qubesOldVersion//./[.]}"
 usbProxyMajorVersion="${USB_PROXY_MAJOR_VERSION:-${qubesVersion}}"
 # Set QUBES_BRANCH to an empty value to update hashes for the selected tags.
 qubesBranch="${QUBES_BRANCH-release${qubesVersion}}"
@@ -13,38 +13,23 @@ qubesBranch="${QUBES_BRANCH-release${qubesVersion}}"
 latest_tag() {
   local version_regex="$1"
   local repository="$2"
-  local tags
-  local tag
-  local latest=""
+  local endpoint latest
 
   # Some Qubes repositories publish tags but no GitHub releases.
-  tags="$(curl --fail --silent --show-error \
-    "https://api.github.com/repos/QubesOS/${repository}/releases?per_page=100" \
-    | jq -r '.[].tag_name' \
-    | while read -r tag; do
-        [[ "$tag" =~ $version_regex ]] && printf '%s\n' "$tag"
-      done \
-    | sort -V)"
-
-  if [[ -z "$tags" ]]; then
-    tags="$(curl --fail --silent --show-error \
-      "https://api.github.com/repos/QubesOS/${repository}/tags?per_page=100" \
-      | jq -r '.[].name' \
-      | while read -r tag; do
-          [[ "$tag" =~ $version_regex ]] && printf '%s\n' "$tag"
-        done \
-      | sort -V)"
-  fi
-
-  [[ -n "$tags" ]] || {
-    printf 'no matching tag found for %s in %s\n' "$version_regex" "$repository" >&2
-    return 1
-  }
-
-  while read -r tag; do
-    [[ -n "$tag" ]] && latest="$tag"
-  done <<<"$tags"
-  printf '%s\n' "$latest"
+  for endpoint in releases tags; do
+    latest="$(curl --fail --silent --show-error \
+      "https://api.github.com/repos/QubesOS/${repository}/${endpoint}?per_page=100" \
+      | jq -r --arg pattern "^${version_regex}$" \
+          '.[] | select(.draft != true and .prerelease != true)
+           | .tag_name // .name | select(test($pattern))' \
+      | sort -V | tail -n 1)" || return 1
+    if [[ -n "$latest" ]]; then
+      printf '%s\n' "$latest"
+      return
+    fi
+  done
+  printf 'no matching tag found for %s in %s\n' "$version_regex" "$repository" >&2
+  return 1
 }
 
 source_hash() {
@@ -52,16 +37,15 @@ source_hash() {
   local ref="$2"
 
   nix store prefetch-file --unpack --json \
-    "https://github.com/QubesOS/${repository}/archive/refs/${ref}.tar.gz" 2>/dev/null \
-    | jq -r .hash
+    "https://github.com/QubesOS/${repository}/archive/refs/${ref}.tar.gz" \
+    | jq -er '.hash | select(type == "string" and length > 0)'
 }
 
 update_package() {
   local version_regex="$1"
   local package="$2"
-  local repository="$3"
-  local package_dir="$4"
-  local pin_file="$package_dir/default.nix"
+  local repository="${3:-$package}"
+  local pin_file="pkgs/$package/default.nix"
   local current_version
   local current_hash
   local version
@@ -91,32 +75,21 @@ update_package() {
   printf '    hash: %s -> %s\n' "$current_hash" "$hash"
   sed -i -E \
     -e "s|^([[:space:]]+)version = \"[^\"]*\";|\1version = \"$version\";|" \
-    -e "s|^   *hash = \"[^\"]*\";|  hash = \"$hash\";|" \
+    -e "s|^([[:space:]]+)hash = \"[^\"]*\";|\1hash = \"$hash\";|" \
     "$pin_file"
   printf '    applied: %s\n' "$pin_file"
 }
 
-# Each row contains: version regex, flake package, GitHub repository, package directory.
-packages=(
-  "v(${qubesVersionRegex}\.[0-9.]+)|qubes-core-qubesdb|qubes-core-qubesdb|pkgs/qubes-core-qubesdb"
-  "v(${qubesOldVersionRegex}\.[0-9.]+)|qubes-core-vchan-xen|qubes-core-vchan-xen|pkgs/qubes-core-vchan-xen"
-  "v(${qubesVersionRegex}\.[0-9.]+)|qubes-gui-common|qubes-gui-common|pkgs/qubes-gui-common"
-  "v(${qubesVersionRegex}\.[0-9.]+)|qubes-core-agent-linux|qubes-core-agent-linux|pkgs/qubes-core-agent-linux"
-  "v(${qubesVersionRegex}\.[0-9.]+)|qubes-core-qrexec|qubes-core-qrexec|pkgs/qubes-core-qrexec"
-  "v(${qubesVersionRegex}\.[0-9.]+)|qubes-gui-agent-linux|qubes-gui-agent-linux|pkgs/qubes-gui-agent-linux"
-  "v(${qubesVersionRegex}\.[0-9.]+)|qubes-linux-utils|qubes-linux-utils|pkgs/qubes-linux-utils"
-  "v(${usbProxyMajorVersion}\.[0-9.]+)|qubes-usb-proxy|qubes-app-linux-usb-proxy|pkgs/qubes-usb-proxy"
-)
-
-for package_spec in "${packages[@]}"; do
-  IFS='|' read -r version_regex package repository package_dir <<<"$package_spec"
-  update_package "$version_regex" "$package" "$repository" "$package_dir"
+suffix='([.][0-9]+)+'
+for package in qubes-core-qubesdb qubes-gui-common qubes-core-agent-linux \
+  qubes-core-qrexec qubes-gui-agent-linux qubes-linux-utils; do
+  update_package "v${qubesVersionRegex}${suffix}" "$package"
 done
+update_package "v${qubesOldVersionRegex}${suffix}" qubes-core-vchan-xen
+update_package "v${usbProxyMajorVersion//./[.]}${suffix}" qubes-usb-proxy qubes-app-linux-usb-proxy
 
 # split-gpg publishes tags but has no release4.x branch.
-qubesBranch="" update_package "v([0-9.]+)" \
-  qubes-gpg-split qubes-app-linux-split-gpg pkgs/qubes-gpg-split
+qubesBranch="" update_package "v[0-9]+${suffix}" qubes-gpg-split qubes-app-linux-split-gpg
 
 # video-companion publishes Qubes-versioned tags but has no release4.x branch.
-qubesBranch="" update_package "v(${qubesVersionRegex}\.[0-9.]+-[0-9]+)" \
-  qubes-video-companion qubes-video-companion pkgs/qubes-video-companion
+qubesBranch="" update_package "v${qubesVersionRegex}${suffix}-[0-9]+" qubes-video-companion

@@ -94,6 +94,7 @@ in {
     (modulesPath + "/profiles/all-hardware.nix")
   ];
 
+  system.stateVersion = targetSystem.config.system.stateVersion;
   boot.kernelParams = ["systemd.unit=serial-getty.target"];
 
   console = {
@@ -115,7 +116,7 @@ in {
     fi
   '';
 
-  isoImage.isoName = "${config.isoImage.isoBaseName}-${config.system.nixos.label}-${pkgs.stdenv.hostPlatform.system}.iso";
+  image.fileName = "${config.image.baseName}-${config.system.nixos.label}-${pkgs.stdenv.hostPlatform.system}.iso";
   isoImage.makeEfiBootable = true;
   isoImage.makeUsbBootable = true;
   isoImage.squashfsCompression = "zstd -Xcompression-level 15"; # xz takes forever

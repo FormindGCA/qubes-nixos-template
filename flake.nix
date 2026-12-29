@@ -81,6 +81,7 @@
       nixosConfig = nixosConfigurations.nixos;
     };
     iso = nixosConfigurations.iso.config.system.build.isoImage;
-    packages.x86_64-linux = pkgs;
+    # Short build names resolve here before top-level outputs, including pkgs.rpm.
+    packages.${system} = pkgs // { inherit rpm iso; };
   };
 }

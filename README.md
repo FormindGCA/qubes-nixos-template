@@ -10,11 +10,11 @@ Build a NixOS TemplateVM for Qubes OS 4.3 as an RPM or unattended installer ISO.
 
 ### Template RPM
 
-1. Download the template RPM from GitHub Releases or build it with `nix build .#rpm`.
-2. Copy it from a download qube to dom0:
+1. Download the template RPM from GitHub Releases or build it with `nix build .#rpm` in a build qube. The built RPM is in `result/`.
+2. In dom0, copy the RPM from that qube. Replace the qube name and path in this example:
 
    ```sh
-   qvm-run --pass-io <download-qube> 'cat <full-rpm-path>' > qubes-template-nixos.rpm
+   qvm-run --pass-io work 'cat /home/user/Downloads/qubes-template-nixos.rpm' > qubes-template-nixos.rpm
    ```
 
 3. Install it in dom0:
@@ -36,7 +36,10 @@ The example NixOS configuration is copied to `/etc/nixos` for further customizat
 
 The ISO installs into a fresh HVM TemplateVM without first installing an RPM in dom0.
 
-1. Download the installer ISO from GitHub Releases.
+> [!CAUTION]
+> The installer erases the first disk it considers unused without asking. Boot it only in a fresh TemplateVM with no extra disks attached.
+
+1. Download the installer ISO from GitHub Releases or run `nix build .#iso` and look in `result/iso/`.
 2. Create a TemplateVM with no template or networking and open its settings.
 3. Set its kernel to `provided by qube` and virtualization mode to `HVM`.
 4. Boot the qube from the ISO; installation starts automatically after root autologin.
@@ -46,7 +49,7 @@ The ISO installs into a fresh HVM TemplateVM without first installing an RPM in 
 
 ## Configuration
 
-The minimal RPM configuration is in `examples/`. Larger TemplateVM, qrexec Nix cache, and mission-specific flake examples are documented in `examples/variants/README.md`.
+Both installers use the [example configuration](examples/configuration.nix). See [configuration variants](examples/variants/README.md) for a larger TemplateVM, a qrexec Nix cache, and mission-specific flakes.
 
 ### User shell and new-home skeleton
 
@@ -176,19 +179,32 @@ Automatic root filesystem growth runs from `qubes-rootfs-resize.timer`, 30 secon
 
 ## Development
 
-The Compose environment runs Nix in a container and keeps the Nix store in a Docker volume. Rebuild the image after source changes because the Dockerfile copies the repository into `/workspace`:
+Run builds from the repository root on x86_64 Linux with `nix-command` and `flakes` enabled. To use Docker instead, build the Compose image once. Compose mounts the working tree at `/workspace`, so source edits are visible immediately. The Nix store persists in a Docker volume.
 
 ```sh
 docker compose build
 ```
 
-Refresh the pinned Qubes package versions and source hashes with:
+### Package updates
+
+Run the offline updater test with Bash, jq, GNU sed and GNU coreutils:
+
+```sh
+bash tests/update.sh
+```
+
+To refresh package versions and hashes in place, run:
 
 ```sh
 ./update.sh
+git diff -- pkgs/
 ```
 
-The script leaves unchanged pins alone and reports them as `[-] No update`. When a version or branch hash changes, it prints `[+] Update available`, shows the old and new hash, and updates the package's `default.nix` pin in place. Set `QUBES_BRANCH` to an empty value to hash release tags instead of the configured Qubes release branch.
+The updater checks up to 100 GitHub releases per repository, falling back to tags when no release matches. By default it hashes `release4.3` for most packages. Split GPG and Video Companion always use tags.
+
+To build from tags throughout, set `qubesBranch = null;` in [flake.nix](flake.nix) and run `QUBES_BRANCH='' ./update.sh`. The script only edits package pins; the flake selects which sources Nix fetches.
+
+### Compose builds
 
 Build focused packages:
 
@@ -231,4 +247,4 @@ Needs real-VM validation or further work:
 - Memory resizing may cause Firefox crashes
 - Systemd initrd migration
 
-See `plan.md` for current invariants, validation steps, and remaining work.
+See the [project roadmap](plan.md) for current invariants, validation steps, and remaining work.
