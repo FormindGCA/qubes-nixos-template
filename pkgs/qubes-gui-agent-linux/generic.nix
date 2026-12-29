@@ -236,6 +236,7 @@ resholve.mkDerivation rec {
       };
       execer = [
         "cannot:${systemd}/bin/systemctl"
+        "cannot:${systemd}/bin/udevadm"
         "cannot:${xfce4-settings}/bin/xfsettingsd"
         "cannot:${xfconf}/bin/xfconf-query"
         "cannot:bin/qubes-gui-runuser"
